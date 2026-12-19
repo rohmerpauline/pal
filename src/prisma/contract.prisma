@@ -1,0 +1,55 @@
+// use prisma-8
+
+capabilities {
+  +postgres18
+  +postgresDriver
+}
+
+model Book {
+  id               String       @id @onCreate(cuid(2))
+  olKey            String       @unique
+  title            String
+  firstPublishYear Int?
+  coverId          Int?
+  description      String?
+  languages        String[]
+  authors          BookAuthor[]
+  genres           BookGenre[]
+
+  @@index([title])
+  @@index([firstPublishYear])
+}
+
+model Author {
+  id    String       @id @onCreate(cuid(2))
+  olKey String       @unique
+  name  String
+  books BookAuthor[]
+}
+
+model Genre {
+  id    String      @id @onCreate(cuid(2))
+  slug  String      @unique
+  name  String
+  books BookGenre[]
+}
+
+model BookAuthor {
+  bookId   String
+  authorId String
+  book     Book   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  author   Author @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@id([bookId, authorId])
+  @@index([authorId])
+}
+
+model BookGenre {
+  bookId  String
+  genreId String
+  book    Book  @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  genre   Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([bookId, genreId])
+  @@index([genreId])
+}
