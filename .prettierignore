@@ -3,3 +3,5 @@ node_modules/
 coverage/
 *.tsbuildinfo
 yarn.lock
+src/prisma/contract.d.ts
+src/prisma/contract.json
