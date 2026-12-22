@@ -8,8 +8,17 @@ const mocks = vi.hoisted(() => {
     cursor: vi.fn(),
     limit: vi.fn(),
     all: vi.fn(),
+    where: vi.fn(),
+    aggregate: vi.fn(),
   };
-  for (const method of [query.select, query.include, query.orderBy, query.cursor, query.limit]) {
+  for (const method of [
+    query.select,
+    query.include,
+    query.orderBy,
+    query.cursor,
+    query.limit,
+    query.where,
+  ]) {
     method.mockReturnValue(query);
   }
   return { query };
@@ -17,7 +26,12 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('@/src/prisma/db', () => ({ db: { orm: { public: { Book: mocks.query } } } }));
 
-import { decodeBookCursor, getBooks, InvalidBooksParametersError } from './books';
+import {
+  decodeBookCursor,
+  getBooks,
+  getPublicationYearBounds,
+  InvalidBooksParametersError,
+} from './books';
 
 const book = (id: string, title = 'Même titre') => ({
   id,
@@ -53,11 +67,54 @@ describe('getBooks', () => {
     expect(page.nextCursor).toBeNull();
   });
 
-  it('defaults to 20 results and handles empty and exact-sized pages', async () => {
+  it('defaults to 7 results and handles empty and exact-sized pages', async () => {
     mocks.query.all.mockResolvedValueOnce([]).mockResolvedValueOnce([book('1'), book('2')]);
     expect(await getBooks()).toEqual({ books: [], nextCursor: null });
-    expect(mocks.query.limit).toHaveBeenCalledWith(21);
+    expect(mocks.query.limit).toHaveBeenCalledWith(8);
     expect((await getBooks({ limit: 2 })).nextCursor).toBeNull();
+  });
+
+  describe('getPublicationYearBounds', () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+    });
+
+    it('requests minimum and maximum years while excluding zero', async () => {
+      const bounds = { minYear: 1900, maxYear: 2020 };
+      mocks.query.aggregate.mockResolvedValueOnce(bounds);
+
+      expect(await getPublicationYearBounds()).toEqual(bounds);
+
+      const neq = vi.fn().mockReturnValue('exclude-zero');
+      const filterYears = mocks.query.where.mock.calls[0][0];
+      expect(filterYears({ firstPublishYear: { neq } })).toBe('exclude-zero');
+      expect(neq).toHaveBeenCalledWith(0);
+
+      const min = vi.fn().mockReturnValue('minimum');
+      const max = vi.fn().mockReturnValue('maximum');
+      const aggregateYears = mocks.query.aggregate.mock.calls[0][0];
+      expect(aggregateYears({ min, max })).toEqual({
+        minYear: 'minimum',
+        maxYear: 'maximum',
+      });
+      expect(min).toHaveBeenCalledWith('firstPublishYear');
+      expect(max).toHaveBeenCalledWith('firstPublishYear');
+    });
+
+    it('returns null bounds when no publication year is available', async () => {
+      mocks.query.aggregate.mockResolvedValueOnce({ minYear: null, maxYear: null });
+
+      await expect(getPublicationYearBounds()).resolves.toEqual({
+        minYear: null,
+        maxYear: null,
+      });
+    });
+
+    it('propagates database errors', async () => {
+      mocks.query.aggregate.mockRejectedValueOnce(new Error('Database unavailable'));
+
+      await expect(getPublicationYearBounds()).rejects.toThrow('Database unavailable');
+    });
   });
 
   it.each([0, 51, 1.5, NaN])('rejects invalid limits: %s', async (limit) => {
