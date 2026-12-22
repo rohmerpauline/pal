@@ -79,3 +79,12 @@ export async function getBooks({
 
   return { books, nextCursor };
 }
+
+export async function getPublicationYearBounds() {
+  return db.orm.public.Book.where((book) => book.firstPublishYear.neq(0)).aggregate(
+    (aggregate) => ({
+      minYear: aggregate.min('firstPublishYear'),
+      maxYear: aggregate.max('firstPublishYear'),
+    }),
+  );
+}

@@ -1,40 +1,76 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
-import { GENRES } from '@/src/lib/openlibrary/genres';
+import { PassThrough } from 'node:stream';
+import { cleanup, render, screen } from '@testing-library/react';
+import { connection } from 'next/server';
+import { renderToPipeableStream } from 'react-dom/server.node';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getPublicationYearBounds } from '@/src/lib/books';
+import { getGenres } from '@/src/lib/genres';
 import CatalogueFilters from './CatalogueFilters';
+
+vi.mock('next/server', () => ({
+  connection: vi.fn(),
+}));
+
+vi.mock('@/src/lib/genres', () => ({
+  getGenres: vi.fn(),
+}));
+
+vi.mock('@/src/lib/books', () => ({
+  getPublicationYearBounds: vi.fn(),
+}));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
 
 afterEach(cleanup);
 
 describe('CatalogueFilters', () => {
-  it('displays the subject, language and publication year filters', async () => {
-    const user = userEvent.setup();
+  it('displays the heading and fallback while the filters are loading', () => {
+    vi.mocked(connection).mockReturnValue(new Promise<void>(() => {}));
+
     render(<CatalogueFilters />);
 
     expect(screen.getByRole('heading', { name: 'Filtres' })).toBeInTheDocument();
-    const subjects = screen.getByRole('group', { name: 'Sujet' });
-    expect(within(subjects).getAllByRole('checkbox')).toHaveLength(GENRES.length);
-    for (const genre of GENRES) {
-      const checkbox = within(subjects).getByRole('checkbox', { name: genre.name });
-      expect(checkbox.closest('label')).toHaveTextContent('[N]');
-    }
-    await user.click(within(subjects).getByRole('checkbox', { name: 'Fiction' }));
-    expect(within(subjects).getByRole('checkbox', { name: 'Fiction' })).toBeChecked();
+    expect(screen.getByText('Chargement des filtres...')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Sujet' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Année de publication' })).not.toBeInTheDocument();
+  });
 
-    const language = screen.getByRole('combobox', { name: 'Langue' });
-    expect(language).toHaveValue('');
-    expect(
-      within(language)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['Toutes les langues', 'Anglais', 'Français']);
-    await user.selectOptions(language, 'fr');
-    expect(language).toHaveValue('fr');
+  it('renders the genres and year bounds retrieved on the server', async () => {
+    vi.mocked(connection).mockResolvedValue(undefined);
+    vi.mocked(getGenres).mockResolvedValue([
+      { id: '1', slug: 'fiction', name: 'Fiction', books: 12 },
+    ]);
+    vi.mocked(getPublicationYearBounds).mockResolvedValue({
+      minYear: 1900,
+      maxYear: 2020,
+    });
 
-    const years = screen.getByRole('group', { name: 'Année de publication' });
-    await user.type(within(years).getByRole('spinbutton', { name: 'De' }), '1900');
-    await user.type(within(years).getByRole('spinbutton', { name: 'À' }), '2000');
-    expect(within(years).getByRole('spinbutton', { name: 'De' })).toHaveValue(1900);
-    expect(within(years).getByRole('spinbutton', { name: 'À' })).toHaveValue(2000);
+    const html = await new Promise<string>((resolve, reject) => {
+      const output = new PassThrough();
+      let result = '';
+      output.setEncoding('utf8');
+      output.on('data', (chunk: string) => {
+        result += chunk;
+      });
+      output.on('end', () => resolve(result));
+      output.on('error', reject);
+
+      const stream = renderToPipeableStream(<CatalogueFilters />, {
+        onAllReady: () => stream.pipe(output),
+        onError: reject,
+      });
+    });
+
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    const fiction = document.querySelector('input[value="fiction"]');
+
+    expect(fiction?.closest('label')?.textContent).toContain('Fiction');
+    expect(fiction?.closest('label')?.textContent).toContain('[12]');
+    expect(document.querySelector('input[name="yearFrom"]')?.getAttribute('value')).toBe('1900');
+    expect(document.querySelector('input[name="yearTo"]')?.getAttribute('value')).toBe('2020');
+    expect(getGenres).toHaveBeenCalledOnce();
+    expect(getPublicationYearBounds).toHaveBeenCalledOnce();
   });
 });

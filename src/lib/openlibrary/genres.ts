@@ -21,7 +21,7 @@ export const GENRES = [
   { slug: 'young_adult', name: 'Young adult' },
 ] as const;
 
-// code : pour la recherche Open Library / short : ce qu'on stocke
+// code: Open Library search code; short: stored language code
 export const LANGUAGES = [
   { code: 'fre', short: 'fr' },
   { code: 'eng', short: 'en' },

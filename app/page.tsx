@@ -13,12 +13,14 @@ async function CatalogueBooks() {
 
 export default function Home() {
   return (
-    <main className="mx-5 my-8">
+    <main className="mx-5 my-8 gap-8 md:grid md:grid-cols-[300px_auto]">
       <CatalogueFilters />
-      <h1 className="font-display text-4xl font-bold">Catalogue</h1>
-      <Suspense fallback={<p className="mt-5">Chargement du catalogue...</p>}>
-        <CatalogueBooks />
-      </Suspense>
+      <div>
+        <h1 className="font-display text-4xl font-bold">Catalogue</h1>
+        <Suspense fallback={<p className="mt-5">Chargement du catalogue...</p>}>
+          <CatalogueBooks />
+        </Suspense>
+      </div>
     </main>
   );
 }
