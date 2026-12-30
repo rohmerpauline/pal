@@ -27,6 +27,12 @@ jobs:
       - name: Lint
         run: yarn lint
 
+      - name: Type check
+        run: yarn typecheck
+
+      - name: Run unit tests
+        run: yarn test
+
       - name: Install Playwright browsers
         run: yarn playwright install --with-deps chromium
 

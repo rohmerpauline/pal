@@ -53,10 +53,10 @@ describe('getBooks', () => {
     expect(page.nextCursor).toBeNull();
   });
 
-  it('defaults to 20 results and handles empty and exact-sized pages', async () => {
+  it('defaults to 7 results and handles empty and exact-sized pages', async () => {
     mocks.query.all.mockResolvedValueOnce([]).mockResolvedValueOnce([book('1'), book('2')]);
     expect(await getBooks()).toEqual({ books: [], nextCursor: null });
-    expect(mocks.query.limit).toHaveBeenCalledWith(21);
+    expect(mocks.query.limit).toHaveBeenCalledWith(8);
     expect((await getBooks({ limit: 2 })).nextCursor).toBeNull();
   });
 
